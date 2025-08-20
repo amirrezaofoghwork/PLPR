@@ -1,0 +1,22 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python bytecode
+*.pyc
+__pycache__/
+
+# Uploads folder
+uploads/
+
+# OS generated files
+.DS_Store
+
+# Generated outputs
+cropped/
+
+# Old virtualenv
+flas_env/
+
+# Local secrets
+.streamlit/secrets.toml
