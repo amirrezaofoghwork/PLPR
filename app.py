@@ -9,6 +9,34 @@ from crnn_recognition import load_char_to_id_mapping, preprocess_plate, predict_
 from PIL import Image, ImageFont, ImageDraw
 import io
 
+# صفحه را پیکربندی و سبک RTL و فونت فارسی را اعمال می‌کنیم
+st.set_page_config(page_title="سامانه تشخیص پلاک", layout="wide")
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600&display=swap');
+
+    html, body, [class*="css"], .stApp {
+      font-family: 'Vazirmatn', sans-serif !important;
+      direction: rtl;
+      text-align: right;
+    }
+
+    /* هم‌راستاسازی ورودی‌ها */
+    textarea, input, .stTextInput input, .stNumberInput input, .stSelectbox div, .stTextArea textarea {
+      direction: rtl !important;
+      text-align: right !important;
+    }
+
+    /* دکمه‌ها */
+    .stButton > button {
+      font-family: 'Vazirmatn', sans-serif !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # Create directories if they don't exist
 UPLOAD_FOLDER = "uploads"
 CROPPED_FOLDER = "cropped"
@@ -32,7 +60,7 @@ def process_image(image_path, max_plates=3, conf_threshold=0.5):
     image = cv2.imread(image_path)
 
     if image is None:
-        st.error("Error loading image. Please ensure it's a valid image file.")
+        st.error("خطا در بارگذاری تصویر. لطفاً از معتبر بودن فایل اطمینان حاصل کنید.")
         return None, None, None
 
     # Preprocess the image
@@ -42,7 +70,7 @@ def process_image(image_path, max_plates=3, conf_threshold=0.5):
     all_plates = detect_license_plate(image, yolo_model, conf_threshold=conf_threshold, max_plates=max_plates)
     
     if not all_plates:
-        st.warning("No license plates detected in the image.")
+        st.warning("هیچ پلاکی در تصویر شناسایی نشد.")
         return [], None, None, []
 
     # Crop all plates first
@@ -86,15 +114,15 @@ def process_image(image_path, max_plates=3, conf_threshold=0.5):
                 if i < len(text_results):
                     result['plate_number'] = text_results[i]['predicted_seq']
                 else:
-                    result['plate_number'] = 'Unable to read'
+                    result['plate_number'] = 'قابل خواندن نیست'
         except Exception as e:
-            st.error(f"Error during text recognition: {str(e)}")
+            st.error(f"خطا در بازشناسی متن: {str(e)}")
             # Fallback to individual processing
             for result in plate_results:
-                result['plate_number'] = 'Error in recognition'
+                result['plate_number'] = 'خطا در بازشناسی'
     else:
         for result in plate_results:
-            result['plate_number'] = 'Unable to crop'
+            result['plate_number'] = 'برش امکان‌پذیر نیست'
 
     # Highlight all license plates
     highlighted_image = highlight_license_plate(image, all_plates)
@@ -110,7 +138,7 @@ def process_image(image_path, max_plates=3, conf_threshold=0.5):
 def display_predicted_plate(plate_number):
     """Displays the predicted plate number with each character in a separate box."""
     if not plate_number:
-        st.write("No license plate detected.")
+        st.write("هیچ پلاکی شناسایی نشد.")
         return
 
     num_chars = len(plate_number)
@@ -130,18 +158,21 @@ def display_predicted_plate(plate_number):
 
     # Use columns to create the boxes
     cols = st.columns(num_chars)  # Create n columns
+    # In RTL pages, columns render right-to-left. Reverse mapping to preserve original visual order.
+    visual_cols = cols[::-1]
 
     for i, char in enumerate(plate_number):
-        with cols[i]:
+        with visual_cols[i]:
             st.markdown(
                 f"<div style='border: 2px solid black; "
                 f"text-align: center; "
-                f"background-color: #007bff; "  # Change background color color: #007bff
-                f"font-family: Vazirmatn; "  # Change font to Vazirmatn
+                f"background-color: #007bff; "
+                f"font-family: Vazirmatn; "
                 f"font-size: 2em; "
                 f"padding: 5px; "
-                f"width: 100%; "  # Ensure box fills the column
-                f"box-sizing: border-box;'>"  # Include border in width calculation
+                f"width: 100%; "
+                f"box-sizing: border-box; "
+                f"direction: ltr; unicode-bidi: plaintext;'>"
                 f"{char}</div>",
                 unsafe_allow_html=True,
             )
@@ -149,47 +180,47 @@ def display_predicted_plate(plate_number):
 def display_predicted_plates(plate_results):
     """Displays all predicted plate numbers with confidence scores."""
     if not plate_results:
-        st.write("No license plates detected.")
+        st.write("هیچ پلاکی شناسایی نشد.")
         return
 
-    st.subheader(f"Detected {len(plate_results)} License Plate(s)")
+    st.subheader(f"{len(plate_results)} پلاک شناسایی شد")
     
     for i, result in enumerate(plate_results):
-        st.write(f"**Plate {i+1}:** {result['plate_number']} (Confidence: {result['confidence']:.2f})")
+        st.write(f"**پلاک {i+1}:** {result['plate_number']} (اطمینان: {result['confidence']:.2f})")
         
         # Display cropped image if available
         if result['cropped_image']:
-            st.image(result['cropped_image'], caption=f"Cropped Plate {i+1}", use_container_width=True)
+            st.image(result['cropped_image'], caption=f"برش پلاک {i+1}", use_container_width=True)
         
         # Display individual characters in boxes
-        if result['plate_number'] and result['plate_number'] != "Unable to read":
+        if result['plate_number'] and result['plate_number'] != "قابل خواندن نیست":
             display_predicted_plate(result['plate_number'])
 
 # Streamlit UI
-st.title("License Plate Detector")
+st.title("سامانه تشخیص پلاک")
 
 # Speed configuration sidebar
 with st.sidebar:
-    st.header("⚡ Speed Settings")
+    st.header("⚡ تنظیمات سرعت")
     speed_mode = st.selectbox(
-        "Processing Mode",
-        ["Balanced", "Fast", "Accurate"],
-        help="Fast: Lower confidence, fewer plates. Accurate: Higher confidence, more plates."
+        "حالت پردازش",
+        ["متعادل", "سریع", "دقیق"],
+        help="سریع: آستانه اطمینان کمتر، پلاک‌های کمتر. دقیق: آستانه بالاتر، پلاک‌های بیشتر."
     )
     
-    if speed_mode == "Fast":
+    if speed_mode == "سریع":
         max_plates = 2
         conf_threshold = 0.4
-    elif speed_mode == "Accurate":
+    elif speed_mode == "دقیق":
         max_plates = 5
         conf_threshold = 0.7
-    else:  # Balanced
+    else:  # متعادل
         max_plates = 3
         conf_threshold = 0.5
     
-    st.info(f"Mode: {speed_mode}\nMax Plates: {max_plates}\nConfidence: {conf_threshold}")
+    st.info(f"حالت: {speed_mode}\nحداکثر پلاک: {max_plates}\nآستانه اطمینان: {conf_threshold}")
 
-uploaded_file = st.file_uploader("Upload an image", type=["jpg", "jpeg", "png"])
+uploaded_file = st.file_uploader("بارگذاری تصویر", type=["jpg", "jpeg", "png"])
 
 if uploaded_file is not None:
     # Save the uploaded image
@@ -200,7 +231,7 @@ if uploaded_file is not None:
     image.save(image_filename)
 
     # Show processing progress
-    with st.spinner("Processing image..."):
+    with st.spinner("در حال پردازش تصویر..."):
         progress_bar = st.progress(0)
         status_text = st.empty()
         
@@ -210,14 +241,14 @@ if uploaded_file is not None:
         )
         
         progress_bar.progress(100)
-        status_text.text("✅ Processing complete!")
+        status_text.text("✅ پردازش کامل شد!")
 
     # Show processing time
-    st.success(f"⚡ Processing completed in {processing_time:.2f} seconds")
+    st.success(f"⚡ پردازش در {processing_time:.2f} ثانیه انجام شد")
 
     # Display all predicted plates
     display_predicted_plates(plate_results)
 
     # Display the highlighted image
-    st.subheader("Detected License Plates")
+    st.subheader("پلاک‌های شناسایی‌شده")
     st.image(highlighted_image, use_container_width=True, channels="BGR")
